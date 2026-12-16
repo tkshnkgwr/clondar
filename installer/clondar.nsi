@@ -1,7 +1,7 @@
 ﻿Unicode true
 
 !define PRODUCT_NAME "Clondar Pro"
-!define PRODUCT_VERSION "2.0.0"
+!define PRODUCT_VERSION "2.1.0"
 !define PRODUCT_PUBLISHER "tkshnkgwr"
 !define PRODUCT_WEB_SITE "https://github.com/tkshnkgwr/clondar"
 !define PRODUCT_EXE_NAME "Clondar.exe"
@@ -81,6 +81,7 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\${PRODUCT_EXE_NAME}"
+  Delete "$INSTDIR\${PRODUCT_EXE_NAME}.old"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

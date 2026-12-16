@@ -66,11 +66,17 @@ This document manages development progress, current tasks, and future feature ba
   - [x] Replaced emoji glyphs with vector line icons (`icons.rs`), refined Japanese font rendering (`font.rs`), polished UI layouts, and ported Yearly View, Holidays Manager, and Help Modal natively.
   - [x] Embedded icon/metadata into `Clondar.exe` via `build.rs` (`winres`), created `installer/clondar.nsi`, and updated CI/CD & `bump-version.ps1` for Pure Rust.
 
+- [x] **`eframe` / `egui` `0.38.0` Upgrade, Auto-Update & `common_lib` Consolidation (v2.1.0)**
+  - [x] Upgraded `eframe` from `0.37.0` to `0.38.0`, resolved yanked transitive crates, and verified rendering/layout.
+  - [x] Implemented titlebar auto-update (`common_lib::auto_update::egui_ui`), tray "Check for Updates", and ZIP + `SHA256SUMS.txt` generation in `release.yml`.
+  - [x] Integrated `common_lib::diagnostics::panic_log` (crash log rotation) and `common_lib::desktop::window_state` (multi-monitor off-screen safety guard).
+  - [x] Migrated Japanese holiday engine to `common_lib::calendar::jp_holidays`, extracted `src/calendar_pane.rs`, and fixed cross-year holiday rendering.
+
 ---
 
 ## 2. Current Tasks (Todo)
 
-There are currently no pending immediate tasks. All core features and verification suites are complete.
+- All immediate tasks are completed (next features will be prioritized from the Backlog below).
 
 ---
 
@@ -101,10 +107,10 @@ There are currently no pending immediate tasks. All core features and verificati
   - Integrate autostart toggles into the settings/tray menu (managing Windows `HKCU\...\Run` registry entries natively in Rust).
 - [ ] **Ghost / Click-Through Transparency Mode**
   - Temporarily increase transparency on mouse hover or allow mouse events to click through to underlying desktop windows.
-- [ ] **Automatic Update Checker via GitHub Releases**
-  - Check for newer releases in the background at startup or within the Help Modal, notifying users with an unobtrusive update badge.
-- [x] **Unified Rust Holiday Engine (`holidays.rs`)**
-  - Consolidated completely into `src/holidays.rs` with the v2.0.0 Pure Rust architecture, eliminating legacy dual JS implementations.
+- [x] **Automatic Update Checker & In-Place Updater via GitHub Releases**
+  - Implemented via `src/updater.rs` + `common_lib::auto_update::egui_ui` with titlebar badge, SHA-256 verification, in-place swap, and one-click restart.
+- [x] **Unified Rust Holiday Engine in `common_lib`**
+  - Consolidated into `common_lib::calendar::jp_holidays`, eliminating duplicate per-app implementations.
 
 ### 📅 Scheduling & Data Interoperability
 - [ ] **Monospace Widget Planner & Desktop Reminders**

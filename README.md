@@ -1,8 +1,8 @@
-# Clondar Pro (v2.0.0)
+# Clondar Pro (v2.1.0)
 
 **English** | [日本語版](README_JA.md)
 
-**Clondar Pro** is a minimalist, borderless, shadowless desktop clock & calendar widget for Windows—built with **100% Pure Rust (`egui` / `eframe` + `glow`)** for single-process, low-memory, completely offline residency.
+**Clondar Pro** is a minimalist, borderless, shadowless desktop clock & calendar widget for Windows—built with **100% Pure Rust (`egui` / `eframe 0.38.0` + `glow`)** for single-process, low-memory, local-first residency.
 
 ![Clondar Pro Preview](docs/assets/screenshot.png)
 
@@ -15,20 +15,21 @@
 
 - **Borderless, Shadowless & Wallpaper-Integrated UI**:
   - Eliminates OS window chrome and drop shadows, with optional background transparency mode and Light/Dark palettes.
-- **Digital & Analog Clocks**:
+- **Digital & Analog Clocks (`clock_pane.rs`)**:
   - **Digital Mode**: High-contrast bold tabular digits with zero horizontal jitter, 12H/24H (AM/PM) toggle, and seconds toggle.
   - **Analog Mode**: Enlarged circular dial with smooth sweep second-hand rotation (automatically disables the `24H` toggle while active).
   - Locked bottom control positions across clock modes.
-- **6-Week Fixed Calendar & Japanese Holiday Engine (`holidays.rs`)**:
-  - Locked 42-day (6-week) monthly layout prevents vertical window jumps across months.
-  - Native Rust calculation for Japanese fixed holidays, Happy Mondays, Vernal/Autumnal Equinoxes, Emperors' Birthdays, substitute holidays, bridge national holidays, and special overrides.
+- **6-Week Fixed Calendar & Japanese Holiday Engine (`calendar_pane.rs` + `common_lib::calendar::jp_holidays`)**:
+  - Locked 42-day (6-week) monthly layout prevents vertical window jumps across months, including cross-year holiday display (e.g., Jan 1 shown in December).
+  - Native Rust calculation via shared `common_lib::calendar::jp_holidays` for Japanese fixed holidays, Happy Mondays, Vernal/Autumnal Equinoxes, Emperors' Birthdays, substitute holidays, bridge national holidays, and special overrides.
   - Built-in **12-Month Yearly Overlay** and **Holidays Manager** (visual editing, Raw JSON editing, LCS diff comparison, keyword occurrence metrics, Reset, and validation before saving).
 - **Custom Vector Line Icons & Crisp Japanese Typography**:
   - Draws crisp painter-based vector icons (`icons.rs`) to avoid OS emoji/tofu glyph fallbacks, paired with system Japanese fonts (`font.rs`).
-- **System Tray, Pinning & Persistence**:
-  - Hide to system tray via `Esc` or close button; restore, pin Always on Top, reset position, or quit cleanly from the tray context menu.
-  - Single-instance lock via Windows Named Mutex (`com.clondar.pro.mutex`) and local state/coordinate persistence in `%LOCALAPPDATA%\com.clondar.pro\state.json`.
-  - 100% offline with zero external network requests.
+- **System Tray, Auto-Update, Crash Guard & Persistence**:
+  - Hide to system tray via `Esc` or close button; restore, pin Always on Top, reset position, check for updates, or quit cleanly from the tray context menu.
+  - **In-App Auto-Update (`updater.rs` + `common_lib::auto_update`)**: Checks GitHub Releases in the background and shows a titlebar badge (`最新バージョンがあります` → one-click download & SHA-256 verified in-place swap → `再起動` button).
+  - Single-instance lock with restart retry (`common_lib::desktop::acquire_single_instance_with_retry`), multi-monitor off-screen safety guard (`common_lib::desktop::window_state`), crash/panic log rotation (`common_lib::diagnostics::panic_log`), and local state persistence in `%LOCALAPPDATA%\com.clondar.pro\state.json`.
+  - Local-first design with zero telemetry (network access occurs solely against GitHub Releases when checking/downloading updates with OS-native TLS verification).
 
 ---
 
@@ -44,7 +45,7 @@ Real Windows 11 simultaneous comparison benchmark (`2026-11-16`):
 | Legacy (`v1.4.1`, WebView2)          |     7     |   207.51 MB    |   192.17 MB   | Pre-optimization Tauri + React baseline               |
 
 * **Private memory reduced by 64.1%** (`-122.29 MB`) vs. Phase B WebView2 and **76.6%** (`-224.61 MB`) vs. `wgpu`.
-* NSIS bilingual installer (`Clondar_Pro_2.0.0_x64-setup.exe`): **2.59 MB**.
+* Package sizes: Standalone `Clondar.exe` (**4.89 MB**), NSIS bilingual installer (`Clondar_Pro_2.0.0_x64-setup.exe`, **2.59 MB**).
 
 ---
 

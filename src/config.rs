@@ -1,7 +1,7 @@
 //! # 設定・状態永続化モジュール (`config.rs`)
 //!
-//! Phase C プロトタイプ用の表示設定・ウィンドウ位置の保存・復元と、
-//! 既存の祝日設定ファイル（`%LOCALAPPDATA%/com.clondar.pro/holidays.json`）の読み込みを担当します。
+//! 表示設定・ウィンドウ位置の保存・復元と、
+//! 祝日設定ファイル（`%LOCALAPPDATA%/com.clondar.pro/holidays.json`）の読み込みを担当します。
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -13,20 +13,29 @@ pub const DEFAULT_HOLIDAYS_JSON: &str = include_str!("../config/holidays.json");
 /// 時計の表示モード。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClockType {
+    /// デジタル時計表示
     Digital,
+    /// アナログ時計表示
     Analog,
 }
 
-/// プロトタイプのユーザー設定およびウィンドウ状態。
+/// ユーザー表示設定およびウィンドウ配置状態。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppStateConfig {
+    /// 24時間表記を使用するかどうか
     pub is_24_hour: bool,
+    /// 秒表示を有効にするかどうか
     pub show_seconds: bool,
+    /// 時計表示モード（デジタル / アナログ）
     pub clock_type: ClockType,
+    /// ダークモードを有効にするかどうか
     pub is_dark_mode: bool,
+    /// 背景透過モードを有効にするかどうか
     pub is_transparent: bool,
+    /// 最前面固定（ピン留め）を有効にするかどうか
     pub is_pinned: bool,
+    /// 前回記憶したウィンドウ左上座標 (`[x, y]`)
     pub window_pos: Option<[f32; 2]>,
 }
 
@@ -45,7 +54,7 @@ impl Default for AppStateConfig {
 }
 
 /// ローカル設定ディレクトリ（`%LOCALAPPDATA%/com.clondar.pro`）を取得します。
-fn get_app_data_dir() -> Option<PathBuf> {
+pub(crate) fn get_app_data_dir() -> Option<PathBuf> {
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         let dir = PathBuf::from(local_app_data).join("com.clondar.pro");
         let _ = fs::create_dir_all(&dir);
@@ -59,7 +68,7 @@ impl AppStateConfig {
         get_app_data_dir().map(|d| d.join("state.json"))
     }
 
-    /// 保存済みのプロトタイプ設定を読み込みます。存在しない場合はデフォルト値を返します。
+    /// 保存済みのユーザー設定を読み込みます。存在しない場合はデフォルト値を返します。
     pub fn load_or_default() -> Self {
         if let Some(path) = Self::config_path() {
             if let Ok(text) = fs::read_to_string(path) {

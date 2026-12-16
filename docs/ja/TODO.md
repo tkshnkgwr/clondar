@@ -66,11 +66,17 @@
   - [x] 絵文字廃止（ベクター線画アイコン `icons.rs`）、フォント改善（`font.rs`）、UI レイアウト調整、および全モーダル（年間・祝日設定・ヘルプ）のネイティブ移植。
   - [x] `build.rs` (`winres`) による `Clondar.exe` 正式バイナリ整備、`installer/clondar.nsi` 新設、および CI/CD・`bump-version.ps1` の Pure Rust 化。
 
+- [x] **`eframe` / `egui` 最新版（`0.38.0`）へのアップデート・自動更新・`common_lib` 共通化 (v2.1.0)**
+  - [x] `eframe 0.37.0` → `0.38.0` へアップデートし、描画・レイアウト・取り下げ済み依存パッケージを検証・更新。
+  - [x] `common_lib::auto_update::egui_ui` によるタイトルバー自動更新 UI（新版通知→ワンクリック置換→再起動）・トレイメニュー「更新を確認」・`release.yml` の ZIP + `SHA256SUMS.txt` 出力を実装。
+  - [x] `common_lib::diagnostics::panic_log`（クラッシュログ自動保存）および `common_lib::desktop::window_state`（マルチモニター画面外ロスト防止ガード）を導入。
+  - [x] 日本の祝日計算エンジンを `common_lib::calendar::jp_holidays` へ移管し、`src/calendar_pane.rs` 分離および年跨ぎ祝日バグ修正を実施。
+
 ---
 
 ## 2. 直近のタスク (In Progress / Todo)
 
-現在、直近の未完了タスクはありません。すべてのコア機能および検証スイートが完了しています。
+- 現在、直近の必須タスクはすべて完了しています（次期機能は下記 Backlog から選定）。
 
 ---
 
@@ -101,10 +107,10 @@
   - PC起動時にウィジェットを自動で起動させる「スタートアップ登録」オプションを、設定メニューやトレイメニューの UI から直接 ON/OFF 切り替えできる機能（Windows レジストリ `HKCU\...\Run` 等への登録制御）。
 - [ ] **作業集中ゴーストモード（マウスホバー時透過 / クリック透過）**
   - ウィジェット背後にあるウィンドウの文字を確認・操作したい場合に、マウスカーソル接近時に一時的に透明度を上げる、またはクリックを背面へ透過（Click-through）させるモード。
-- [ ] **GitHub Releases と連動した新バージョン更新チェック (Update Checker)**
-  - 起動時またはヘルプ画面から最新のリリース有無をバックグラウンドで確認し、更新が存在する場合に控えめなバッジで通知する機能。
-- [x] **Rust 祝日計算エンジン (`holidays.rs`) への一本化**
-  - v2.0.0 の Pure Rust 化に伴い、旧 JS 二重実装を撤廃して `src/holidays.rs` へ完全統合済み。
+- [x] **GitHub Releases と連動した新バージョン自動更新 (Auto-Updater)**
+  - `src/updater.rs` + `common_lib::auto_update::egui_ui` により起動時／トレイメニューから自動確認し、タイトルバーのバッジからワンクリック更新・再起動まで実装済み。
+- [x] **Rust 祝日計算エンジンの `common_lib` 共通化**
+  - v2.0.0 で Pure Rust 化した祝日エンジンを `common_lib::calendar::jp_holidays` へ統合・一本化済み。
 
 ### 📅 スケジュール・データ連携
 - [ ] **簡易スケジューラー（ToDo・予定管理）＆リマインダー通知**

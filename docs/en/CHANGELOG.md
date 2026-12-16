@@ -2,6 +2,29 @@
 
 **English** | [日本語版](../ja/CHANGELOG.md)
 
+## [2.1.0] - 2026-12-16
+### Added
+- **Titlebar Auto-Update Engine (`updater.rs` + `common_lib::auto_update::egui_ui`)**:
+  - Checks GitHub Releases in the background and surfaces an interactive titlebar badge (`最新バージョンがあります`) when a newer version is available; one click performs SHA-256 verified download and safe in-place binary swap (`.old` moult pattern), switching to a `再起動` (Restart) button.
+  - Added "Check for Updates" (`更新を確認`) to the tray context menu and extended `.github/workflows/release.yml` to package and attach `Clondar-<tag>-windows-x86_64.zip` alongside `SHA256SUMS.txt`.
+- **Crash/Panic Log Rotation & Multi-Monitor Off-Screen Safety Guard**:
+  - Integrated `common_lib::diagnostics::panic_log` to persist panic and fatal startup logs under `%LOCALAPPDATA%\com.clondar.pro\logs\` with automatic retention pruning.
+  - Integrated `common_lib::desktop::window_state` to validate saved window coordinates against current virtual screen bounds and fall back to centered placement when monitors are disconnected.
+- **Repository & CI/CD Hardening**:
+  - Added `.gitattributes` to enforce LF line endings, added `cargo doc --no-deps --document-private-items` with `-D warnings` to `.github/workflows/ci.yml`, and updated `installer/clondar.nsi` uninstaller to clean up `Clondar.exe.old`.
+
+### Changed
+- **Upgraded `eframe` / `egui` from `0.37.0` to `0.38.0`** (`glow` + `default_fonts`) and updated yanked transitive crates in `Cargo.lock`.
+- **Extracted Shared Logic into `common_lib v0.5.1+` & Modularized `src/main.rs`**:
+  - Migrated the Japanese holiday engine (formerly `src/holidays.rs`) into `common_lib::calendar::jp_holidays`.
+  - Adopted `common_lib::desktop::acquire_single_instance_with_retry` and `common_lib::auto_update::egui_ui`.
+  - Extracted calendar grid generation and rendering from `src/main.rs` into `src/calendar_pane.rs` (keeping `src/main.rs` well under 1,000 lines).
+
+### Fixed
+- Fixed missing holiday highlights/tooltips on cross-year calendar cells (such as Jan 1 shown in December).
+- Prevented unrecoverable hidden window state when tray icon initialization fails by falling back to clean application exit.
+- Added year clamping (`1900..=9999`) for calendar navigation and safe fallback registration for the `impact` font family in `font.rs`.
+
 ## [2.0.0] - 2026-11-16
 ### Changed (Breaking / Architecture Overhaul)
 - **Pure Rust Native GUI Migration (WebView2, React & Node.js Removed)**:

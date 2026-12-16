@@ -27,13 +27,15 @@
 
 ## 3. モジュール分割とアーキテクチャ境界
 
-- **`main.rs`**: アプリ全体の状態保持、枠なし透過ウィンドウ設定、トレイイベント処理、カレンダーペインおよびモーダルディスパッチ。
+- **`main.rs`**: アプリ全体の状態保持、枠なし透過ウィンドウ設定、トレイイベント処理、画面外座標ガード、パニックログ登録、およびモーダルディスパッチ。
 - **`clock_pane.rs`**: 左ペインのデジタル／アナログ時計描画および表示切替ボタン群。
-- **`holidays.rs` / `config.rs`**: 日本の祝日計算エンジン、JSON スキーマ検証、および `%LOCALAPPDATA%\com.clondar.pro\` 永続化 I/O。
+- **`calendar_pane.rs`**: 右ペインの 6週間固定カレンダーグリッド構築・描画および年跨ぎ祝日表示。
+- **`updater.rs`**: タイトルバー自動更新バッジおよび再起動トリガーのアダプタ（`common_lib::auto_update::egui_ui` 連携）。
+- **`config.rs`**: `%LOCALAPPDATA%\com.clondar.pro\` 永続化 I/O（`state.json`・`holidays.json`）。
 - **`icons.rs` / `theme.rs` / `font.rs`**: ベクターアイコン描画、ダーク/ライト/透過パレット定義、日本語システムフォント読み込み。
 - **`yearly_view.rs` / `holidays_manager.rs` / `help_modal.rs`**: 各種フルスクリーン・オーバーレイモーダル UI。
-- **`tray.rs`**: `tray-icon` 制御およびコンテキストメニュー管理。
-- **`common_lib`（外部共有クレート）**: テキスト差分計算（LCS）・出現回数集計・Named Mutex 多重起動防止。
+- **`tray.rs`**: `tray-icon` 制御およびコンテキストメニュー管理（表示切替・Pin・位置リセット・更新確認・終了）。
+- **`common_lib`（外部共有クレート）**: 日本の祝日算出エンジン・自動更新エンジン＆UI・画面外ガード・パニックログ・再起動リトライ Mutex・LCS Diff・件数集計。
 
 ---
 

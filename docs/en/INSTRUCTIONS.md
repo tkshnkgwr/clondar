@@ -25,13 +25,15 @@ This document defines the coding style, error handling policy, module boundaries
 
 ## 3. Module Boundaries
 
-- **`main.rs`**: Application state management, borderless transparent window setup, tray event handling, calendar pane, and modal dispatch.
+- **`main.rs`**: Application state management, borderless transparent window setup, tray event handling, off-screen guard, panic log setup, and modal dispatch.
 - **`clock_pane.rs`**: Digital/Analog clock rendering and bottom toggle buttons.
-- **`holidays.rs` / `config.rs`**: Japanese holiday calculation engine, schema validation, and `%LOCALAPPDATA%\com.clondar.pro\` persistence I/O.
+- **`calendar_pane.rs`**: 6-week fixed calendar grid generation/rendering and cross-year holiday display.
+- **`updater.rs`**: Titlebar auto-update adapter (`common_lib::auto_update::egui_ui`).
+- **`config.rs`**: `%LOCALAPPDATA%\com.clondar.pro\` persistence I/O (`state.json`, `holidays.json`).
 - **`icons.rs` / `theme.rs` / `font.rs`**: Vector line icons, Light/Dark/Transparent color palettes, and Windows Japanese font loading.
 - **`yearly_view.rs` / `holidays_manager.rs` / `help_modal.rs`**: Full-canvas overlay modals.
-- **`tray.rs`**: `tray-icon` wrapper and context menu handling.
-- **`common_lib` (Shared Crate)**: LCS text diffing, occurrence counting, and Named Mutex single-instance locking.
+- **`tray.rs`**: `tray-icon` wrapper and context menu handling (Show/Hide, Pin, Reset, Check for Updates, Exit).
+- **`common_lib` (Shared Crate)**: Japanese holiday engine, auto-update engine & UI, window off-screen guard, panic log rotation, retry Mutex, LCS diffing, and occurrence counting.
 
 ---
 

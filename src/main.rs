@@ -5,42 +5,37 @@
 //! `egui` + `glow`（OpenGL）による純粋な Rust ネイティブ描画で、
 //! 枠なし・影なし・背景透過・最前面固定・システムトレイ常駐を実現するデスクトップウィジェットです。
 
+mod calendar_pane;
 mod clock_pane;
 mod config;
 mod font;
 mod help_modal;
-#[allow(dead_code)]
-mod holidays;
 mod holidays_manager;
 mod icons;
 mod theme;
 mod tray;
+mod updater;
 mod yearly_view;
 
-use chrono::{Datelike, Local, NaiveDate, Timelike};
+use calendar_pane::{build_calendar_grid, render_calendar_pane, CalendarCell, CalendarPaneAction};
+use chrono::{Datelike, Local, Timelike};
 use clock_pane::{pill_tab_button, render_analog_clock, render_digital_clock, toggle_chip_button};
+use common_lib::calendar::jp_holidays as holidays;
 use config::{AppStateConfig, ClockType};
 use eframe::egui;
 use holidays_manager::HolidaysManagerState;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::time::Duration;
 use theme::Palette;
 use tray::{install_tray_wakeup_hook, TrayCommand, TrayService};
+use updater::{AppUpdater, TitlebarUpdateAction};
 use yearly_view::YearlyViewState;
 
 const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 540.0;
 const APP_MUTEX_NAME: &str = "com.clondar.pro.mutex";
-
-const WEEKDAYS: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
-
-/// カレンダー1マス分の事前計算データ。
-struct CalendarCell {
-    date_str: String,
-    day: u32,
-    weekday_idx: usize,
-    is_current_month: bool,
-}
+const RESTARTED_ARG: &str = "--restarted";
 
 /// Clondar Pro アプリケーション本体。
 struct ClondarApp {
@@ -54,13 +49,18 @@ struct ClondarApp {
     is_visible: bool,
     is_quitting: bool,
     tray_service: Option<TrayService>,
+    single_instance_guard: Option<common_lib::desktop::SingleInstanceGuard>,
+    updater: AppUpdater,
     show_help: bool,
     yearly_modal: Option<YearlyViewState>,
     holidays_modal: Option<HolidaysManagerState>,
 }
 
 impl ClondarApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        single_instance_guard: common_lib::desktop::SingleInstanceGuard,
+    ) -> Self {
         font::setup_fonts(&cc.egui_ctx);
         install_tray_wakeup_hook(cc.egui_ctx.clone());
 
@@ -71,22 +71,34 @@ impl ClondarApp {
                 .expect("内蔵デフォルト祝日JSONのパースに失敗")
         });
 
-        // 初期位置およびピン留め状態を反映
+        // 初期位置およびピン留め状態を反映（マルチモニター切断時の画面外ロスト防止ガード付き）
         cc.egui_ctx
             .send_viewport_cmd(egui::ViewportCommand::WindowLevel(if state.is_pinned {
                 egui::WindowLevel::AlwaysOnTop
             } else {
                 egui::WindowLevel::Normal
             }));
-        if let Some([x, y]) = state.window_pos {
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+        let mut state = state;
+        if let Some(saved_pos) = state.window_pos {
+            let screen = common_lib::desktop::window_state::get_current_screen_bounds();
+            if let Some([x, y]) = validate_saved_window_pos(saved_pos, screen) {
+                cc.egui_ctx
+                    .send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+            } else {
+                // 画面外座標は破棄し、起動時の中央配置（centered: true）へ安全にフォールバック
+                state.window_pos = None;
+                state.save();
+            }
         }
 
         let now = Local::now();
         let display_year = now.year();
         let display_month = now.month();
         let cached_grid = build_calendar_grid(display_year, display_month);
+
+        let updater = AppUpdater::new();
+        updater.cleanup_old_binaries_on_startup();
+        updater.check_in_background(cc.egui_ctx.clone(), false);
 
         let mut app = Self {
             state,
@@ -99,12 +111,26 @@ impl ClondarApp {
             is_visible: true,
             is_quitting: false,
             tray_service: TrayService::new().ok(),
+            single_instance_guard: Some(single_instance_guard),
+            updater,
             show_help: false,
             yearly_modal: None,
             holidays_modal: None,
         };
         app.ensure_holidays_loaded(display_year as u32);
         app
+    }
+
+    /// 置換済みの新バージョンバイナリで即時再起動します。
+    fn restart_for_update(&mut self) {
+        self.state.save();
+        // 二重起動防止ロックとトレイアイコンを先に解放してから新プロセスを起動する
+        let _ = self.single_instance_guard.take();
+        let _ = self.tray_service.take();
+        let args = [OsString::from(RESTARTED_ARG)];
+        if common_lib::auto_update::spawn_new_process_with_args(&args).is_ok() {
+            std::process::exit(0);
+        }
     }
 
     fn ensure_holidays_loaded(&mut self, year: u32) -> &HashMap<String, String> {
@@ -121,6 +147,13 @@ impl ClondarApp {
     }
 
     fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        if self.tray_service.is_none() {
+            // トレイアイコン初期化失敗時は非表示にすると復帰不能になるため安全に終了する
+            self.is_quitting = true;
+            self.state.save();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
         self.is_visible = false;
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     }
@@ -177,6 +210,12 @@ impl ClondarApp {
                         self.show_from_tray(ctx);
                     }
                 }
+                TrayCommand::CheckForUpdates => {
+                    if !self.is_visible {
+                        self.show_from_tray(ctx);
+                    }
+                    self.updater.check_in_background(ctx.clone(), true);
+                }
                 TrayCommand::Quit => {
                     self.is_quitting = true;
                     self.state.save();
@@ -188,6 +227,9 @@ impl ClondarApp {
 
     fn sync_window_position(&mut self, ctx: &egui::Context) {
         if let Some(outer_rect) = ctx.input(|i| i.viewport().outer_rect) {
+            if !outer_rect.min.x.is_finite() || !outer_rect.min.y.is_finite() {
+                return;
+            }
             let new_pos = [outer_rect.min.x, outer_rect.min.y];
             let changed = match self.state.window_pos {
                 Some([px, py]) => (px - new_pos[0]).abs() > 0.5 || (py - new_pos[1]).abs() > 0.5,
@@ -306,6 +348,13 @@ impl ClondarApp {
                         );
                         if help_resp.on_hover_text("ヘルプ・アプリ情報").clicked() {
                             self.show_help = true;
+                        }
+
+                        ui.add_space(6.0);
+                        if self.updater.render_titlebar_badge(ui, ctx, pal)
+                            == TitlebarUpdateAction::RestartRequested
+                        {
+                            self.restart_for_update();
                         }
 
                         // 残り余白をヘッダードラッグ領域にする
@@ -479,230 +528,23 @@ impl ClondarApp {
 
     fn render_calendar_pane(&mut self, ui: &mut egui::Ui, pal: &Palette) {
         self.update_grid_if_needed();
-        let target_year = self.display_year.max(1948) as u32;
-        let holidays_map = self.ensure_holidays_loaded(target_year).clone();
-
-        let today = Local::now();
-        let today_str = format!(
-            "{:04}-{:02}-{:02}",
-            today.year(),
-            today.month(),
-            today.day()
-        );
-
-        ui.label(
-            egui::RichText::new("CALENDAR")
-                .size(12.0)
-                .color(pal.text_muted),
-        );
-        ui.add_space(6.0);
-
-        egui::Frame::new()
-            .fill(pal.card_bg)
-            .stroke(egui::Stroke::new(1.0, pal.border))
-            .corner_radius(egui::CornerRadius::same(16))
-            .inner_margin(egui::Margin::same(18))
-            .show(ui, |ui| {
-                // 月ナビゲーションヘッダ（今年・今月・祝日設定・<・>）
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}年 {}月",
-                            self.display_year, self.display_month
-                        ))
-                        .size(22.0)
-                        .color(pal.text_primary),
-                    );
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let next_resp = icons::icon_button(
-                            ui,
-                            egui::vec2(28.0, 26.0),
-                            pal.pill_bg,
-                            |p, r, _| icons::draw_chevron_icon(p, r, pal.text_secondary, true),
-                        );
-                        if next_resp.clicked() {
-                            if self.display_month == 12 {
-                                self.display_year += 1;
-                                self.display_month = 1;
-                            } else {
-                                self.display_month += 1;
-                            }
-                        }
-
-                        let prev_resp = icons::icon_button(
-                            ui,
-                            egui::vec2(28.0, 26.0),
-                            pal.pill_bg,
-                            |p, r, _| icons::draw_chevron_icon(p, r, pal.text_secondary, false),
-                        );
-                        if prev_resp.clicked() {
-                            if self.display_month == 1 {
-                                self.display_year -= 1;
-                                self.display_month = 12;
-                            } else {
-                                self.display_month -= 1;
-                            }
-                        }
-
-                        ui.add_space(4.0);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new("祝日設定")
-                                        .size(12.5)
-                                        .color(pal.text_secondary),
-                                )
-                                .fill(pal.pill_bg)
-                                .corner_radius(egui::CornerRadius::same(8))
-                                .min_size(egui::vec2(68.0, 26.0)),
-                            )
-                            .clicked()
-                        {
-                            self.holidays_modal = Some(HolidaysManagerState::load());
-                        }
-
-                        ui.add_space(2.0);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new("今月")
-                                        .size(12.5)
-                                        .color(pal.text_secondary),
-                                )
-                                .fill(pal.pill_bg)
-                                .corner_radius(egui::CornerRadius::same(8))
-                                .min_size(egui::vec2(48.0, 26.0)),
-                            )
-                            .clicked()
-                        {
-                            let now = Local::now();
-                            self.display_year = now.year();
-                            self.display_month = now.month();
-                        }
-
-                        ui.add_space(2.0);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new("今年").size(12.5).color(pal.accent),
-                                )
-                                .fill(egui::Color32::from_rgba_unmultiplied(59, 130, 246, 26))
-                                .corner_radius(egui::CornerRadius::same(8))
-                                .min_size(egui::vec2(48.0, 26.0)),
-                            )
-                            .clicked()
-                        {
-                            self.yearly_modal = Some(YearlyViewState::new(self.display_year));
-                        }
-                    });
-                });
-
-                ui.add_space(12.0);
-
-                let avail_w = ui.available_width();
-                let col_w = (avail_w - 6.0 * 4.0) / 7.0;
-
-                // 曜日ヘッダ
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    for (idx, wday) in WEEKDAYS.iter().enumerate() {
-                        let color = if idx == 0 {
-                            pal.sunday_holiday
-                        } else if idx == 6 {
-                            pal.saturday
-                        } else {
-                            pal.text_muted
-                        };
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(col_w, 22.0), egui::Sense::hover());
-                        ui.painter().text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            *wday,
-                            egui::FontId::proportional(12.0),
-                            color,
-                        );
-                    }
-                });
-
-                ui.add_space(4.0);
-
-                // 6週間 (42セル) グリッド
-                for row in 0..6 {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        for col in 0..7 {
-                            let cell = &self.cached_grid[row * 7 + col];
-                            let holiday_name = holidays_map.get(&cell.date_str);
-                            let is_today = cell.date_str == today_str;
-
-                            let (rect, response) = ui
-                                .allocate_exact_size(egui::vec2(col_w, 42.0), egui::Sense::hover());
-
-                            if is_today {
-                                ui.painter().rect_filled(
-                                    rect,
-                                    egui::CornerRadius::same(8),
-                                    pal.accent,
-                                );
-                            } else if response.hovered() {
-                                ui.painter().rect_filled(
-                                    rect,
-                                    egui::CornerRadius::same(8),
-                                    pal.hover_cell,
-                                );
-                            }
-
-                            let mut text_color = if is_today {
-                                egui::Color32::WHITE
-                            } else if holiday_name.is_some() || cell.weekday_idx == 0 {
-                                pal.sunday_holiday
-                            } else if cell.weekday_idx == 6 {
-                                pal.saturday
-                            } else {
-                                pal.text_secondary
-                            };
-
-                            if !cell.is_current_month {
-                                text_color = egui::Color32::from_rgba_unmultiplied(
-                                    text_color.r(),
-                                    text_color.g(),
-                                    text_color.b(),
-                                    60,
-                                );
-                            }
-
-                            ui.painter().text(
-                                rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                cell.day.to_string(),
-                                egui::FontId::proportional(15.5),
-                                text_color,
-                            );
-
-                            if holiday_name.is_some() {
-                                let dot_alpha = if cell.is_current_month { 255 } else { 80 };
-                                let dot_color = if is_today {
-                                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, dot_alpha)
-                                } else {
-                                    egui::Color32::from_rgba_unmultiplied(248, 113, 113, dot_alpha)
-                                };
-                                ui.painter().circle_filled(
-                                    egui::pos2(rect.center().x, rect.max.y - 6.0),
-                                    2.2,
-                                    dot_color,
-                                );
-                            }
-
-                            if let Some(name) = holiday_name {
-                                response.on_hover_text(name.as_str());
-                            }
-                        }
-                    });
-                    ui.add_space(4.0);
-                }
-            });
+        match render_calendar_pane(
+            ui,
+            &mut self.display_year,
+            &mut self.display_month,
+            &self.cached_grid,
+            &self.holiday_config,
+            &mut self.holidays_cache,
+            pal,
+        ) {
+            CalendarPaneAction::None => {}
+            CalendarPaneAction::OpenYearlyModal => {
+                self.yearly_modal = Some(YearlyViewState::new(self.display_year));
+            }
+            CalendarPaneAction::OpenHolidaysModal => {
+                self.holidays_modal = Some(HolidaysManagerState::load());
+            }
+        }
     }
 
     fn render_modals(&mut self, ctx: &egui::Context, pal: &Palette) {
@@ -866,28 +708,63 @@ impl eframe::App for ClondarApp {
     }
 }
 
-/// 指定年月の 6週間 (42日間) カレンダーグリッド配列を構築します。
-fn build_calendar_grid(year: i32, month: u32) -> Vec<CalendarCell> {
-    let first_day = NaiveDate::from_ymd_opt(year, month, 1).expect("有効な年月");
-    let start_offset = first_day.weekday().num_days_from_sunday() as i64;
-    let start_date = first_day - chrono::Duration::days(start_offset);
+fn acquire_instance_guard() -> Option<common_lib::desktop::SingleInstanceGuard> {
+    let is_restarted = std::env::args().any(|a| a == RESTARTED_ARG);
+    let max_attempts = if is_restarted { 30 } else { 1 };
+    common_lib::desktop::acquire_single_instance_with_retry(
+        APP_MUTEX_NAME,
+        max_attempts,
+        Duration::from_millis(100),
+    )
+}
 
-    let mut cells = Vec::with_capacity(42);
-    for i in 0..42 {
-        let d = start_date + chrono::Duration::days(i);
-        cells.push(CalendarCell {
-            date_str: format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day()),
-            day: d.day(),
-            weekday_idx: d.weekday().num_days_from_sunday() as usize,
-            is_current_month: d.year() == year && d.month() == month,
-        });
+/// 保存済みウィンドウ座標が現在の仮想画面領域内に十分収まっているか検証します。
+///
+/// マルチモニター切断等で画面外に出てしまった場合は `None` を返し、
+/// 中央配置フォールバックを促します。
+fn validate_saved_window_pos(
+    pos: [f32; 2],
+    screen: common_lib::desktop::window_state::RectBounds,
+) -> Option<[f32; 2]> {
+    if !pos[0].is_finite() || !pos[1].is_finite() {
+        return None;
     }
-    cells
+    let constraints = common_lib::desktop::window_state::WindowConstraints {
+        min_width: WINDOW_WIDTH,
+        min_height: WINDOW_HEIGHT,
+        default_width: WINDOW_WIDTH,
+        default_height: WINDOW_HEIGHT,
+        min_visible_ratio: common_lib::desktop::window_state::DEFAULT_MIN_VISIBLE_RATIO,
+    };
+    let mut win_state = common_lib::desktop::window_state::WindowState::with_pos_constrained(
+        pos[0],
+        pos[1],
+        WINDOW_WIDTH,
+        WINDOW_HEIGHT,
+        false,
+        &constraints,
+    );
+    win_state.apply_safety_guard(screen, &constraints);
+    if win_state.custom_position {
+        Some([win_state.x, win_state.y])
+    } else {
+        None
+    }
 }
 
 fn main() -> eframe::Result<()> {
-    let _single_instance_guard = match common_lib::desktop::acquire_single_instance(APP_MUTEX_NAME)
-    {
+    let crash_log_dir = config::get_app_data_dir()
+        .map(|d| d.join("logs"))
+        .unwrap_or_else(|| std::env::temp_dir().join("clondar_logs"));
+    let panic_cfg = common_lib::diagnostics::PanicLogConfig::new(
+        "Clondar Pro",
+        env!("CARGO_PKG_VERSION"),
+        crash_log_dir,
+    )
+    .with_frontend("GUI");
+    common_lib::diagnostics::install_panic_hook(panic_cfg.clone());
+
+    let single_instance_guard = match acquire_instance_guard() {
         Some(guard) => guard,
         None => return Ok(()),
     };
@@ -908,11 +785,24 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    eframe::run_native(
+    let mut guard_slot = Some(single_instance_guard);
+    let result = eframe::run_native(
         "Clondar Pro",
         options,
-        Box::new(|cc| Ok(Box::new(ClondarApp::new(cc)))),
-    )
+        Box::new(move |cc| {
+            let guard = guard_slot
+                .take()
+                .expect("SingleInstanceGuard は初回起動時に1度だけ渡されます");
+            Ok(Box::new(ClondarApp::new(cc, guard)))
+        }),
+    );
+    if let Err(ref err) = result {
+        let _ = common_lib::diagnostics::record_fatal_error(
+            &panic_cfg,
+            &format!("eframe::run_native failed: {err}"),
+        );
+    }
+    result
 }
 
 #[cfg(test)]
@@ -920,12 +810,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_build_calendar_grid_has_42_cells() {
-        let grid = build_calendar_grid(2026, 11);
-        assert_eq!(grid.len(), 42);
-        // 2026-11-01 は日曜日（先頭セル）
-        assert_eq!(grid[0].date_str, "2026-11-01");
-        assert!(grid[0].is_current_month);
+    fn test_validate_saved_window_pos_safety_guard() {
+        let screen = common_lib::desktop::window_state::RectBounds::new(0.0, 0.0, 1920.0, 1080.0);
+        // 画面内座標はそのまま許可される
+        assert_eq!(
+            validate_saved_window_pos([120.0, 80.0], screen),
+            Some([120.0, 80.0])
+        );
+        // 外部モニター切断後の完全な画面外座標は None（中央フォールバック）になる
+        assert_eq!(validate_saved_window_pos([2500.0, 100.0], screen), None);
+        // 非有限値（NaN）は安全に弾かれる
+        assert_eq!(validate_saved_window_pos([f32::NAN, 100.0], screen), None);
     }
 
     #[test]

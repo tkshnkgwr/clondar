@@ -1,0 +1,20 @@
+# テキストファイルの改行コードを LF に統一（Windows 固有スクリプトを除く）
+* text=auto eol=lf
+
+*.rs text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Windows スクリプト・NSIS インストーラー定義
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.nsi text eol=crlf
+
+# バイナリ資産
+*.ico binary
+*.png binary
+*.exe binary

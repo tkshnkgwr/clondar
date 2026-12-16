@@ -81,16 +81,19 @@ git push origin v2.0.0
 1. **チェックアウト ＆ Rust 環境構築**: `clondar` と並列に共有クレート `common_lib` をチェックアウトし、Rust ツールチェーン（MSVC ターゲット）をセットアップします。
 2. **ネイティブビルド (`cargo build --release`)**: LTO・サイズ最適化・シンボルストリップを有効化して `Clondar.exe` をビルドします（`build.rs` によりアイコン・バージョン情報も埋め込み）。
 3. **NSIS インストーラー生成**: Windows ランナー上の `makensis`（未導入時は Chocolatey 経由で取得）で `installer/clondar.nsi` をコンパイルし、`installer/Clondar_Pro_<version>_x64-setup.exe` を生成します。
-4. **GitHub Releases への公開**: `softprops/action-gh-release` を使用し、成果物を添付してリリースページを公開します（`draft: false`）。
+4. **ポータブル ZIP ＆ SHA-256 チェックサム生成**: `target/release/Clondar.exe` を `dist/Clondar-<tag>-windows-x86_64.zip` へ圧縮し、アプリ内蔵の自動更新機能で検証する `dist/SHA256SUMS.txt` を生成します。
+5. **GitHub Releases への公開**: `softprops/action-gh-release` を使用し、成果物を添付してリリースページを公開します（`draft: false`）。
 
 ### 4.2 公開される成果物
-リリース完了後、以下の実行ファイルおよびインストーラーが自動で添付されます：
+リリース完了後、以下のファイルが自動で添付されます：
 - `clondar/installer/Clondar_Pro_<version>_x64-setup.exe`（NSIS 日英対応インストーラー）
 - `clondar/target/release/Clondar.exe`（ポータブル実行バイナリ）
+- `clondar/dist/Clondar-<tag>-windows-x86_64.zip`（自動更新用ポータブル ZIP）
+- `clondar/dist/SHA256SUMS.txt`（SHA-256 チェックサム検証ファイル）
 
 ---
 
 ## 5. リリース後の確認
 
 1. GitHub リポジトリ画面の「**Releases**」ページを開きます。
-2. 対象バージョンのリリースが作成され、NSIS インストーラーおよび `Clondar.exe` が添付されていることを確認します。
+2. 対象バージョンのリリースが作成され、NSIS インストーラー・`Clondar.exe`・ZIP・`SHA256SUMS.txt` が添付されていることを確認します。

@@ -8,7 +8,7 @@ This document explains the developer setup, source module organization, build co
 
 ## 1. Architectural Overview
 
-To provide a low-footprint, zero-external-dependency desktop widget, Clondar Pro v2.0.0 runs as a **100% Pure Rust native binary powered by egui (`eframe 0.37.0`) and the `glow` (OpenGL) backend**.
+To provide a low-footprint, zero-external-runtime-dependency desktop widget, Clondar Pro v2.0.0+ runs as a **100% Pure Rust native binary powered by egui (`eframe 0.38.0`) and the `glow` (OpenGL) backend**.
 
 ```mermaid
 graph TD
@@ -20,7 +20,8 @@ graph TD
     subgraph App [Clondar Pro / Pure Rust]
         MainRS["main.rs (ClondarApp / Window Frame)"]
         ClockRS["clock_pane.rs (Digital & Analog Clock)"]
-        HolidaysRS["holidays.rs (Holiday Engine & Validator)"]
+        CalRS["calendar_pane.rs (6-Week Calendar Grid)"]
+        UpdaterRS["updater.rs (Titlebar Auto-Update)"]
         ModalsRS["yearly_view / holidays_manager / help_modal"]
         TrayRS["tray.rs (System Tray Dispatcher)"]
         FontTheme["font.rs / theme.rs / icons.rs"]
@@ -32,10 +33,11 @@ graph TD
     end
 
     TrayAPI <--> TrayRS
-    TrayRS -->|"Visibility / Pin / Reset / Exit"| MainRS
+    TrayRS -->|"Visibility / Pin / Reset / CheckUpdate / Exit"| MainRS
     WinRes --> MainRS
     MainRS --> ClockRS
-    MainRS --> HolidaysRS
+    MainRS --> CalRS
+    MainRS --> UpdaterRS
     MainRS --> ModalsRS
     MainRS --> FontTheme
     MainRS --> ConfigRS
@@ -67,9 +69,10 @@ clondar/
 ├── scripts/
 │   └── bump-version.ps1        # Batch version bump PowerShell script
 └── src/
-    ├── main.rs                 # Entrypoint, window frame, tray bridge, calendar pane
+    ├── main.rs                 # Entrypoint, window frame, tray bridge, main loop
     ├── clock_pane.rs           # Digital & Analog clock and control chip rendering
-    ├── holidays.rs             # Japanese holiday calculation engine & JSON validator
+    ├── calendar_pane.rs        # 6-week calendar grid & cross-year holiday rendering
+    ├── updater.rs              # Titlebar auto-update adapter (common_lib)
     ├── holidays_manager.rs     # Holidays Manager modal (Edit / Raw JSON / Diff / Stats)
     ├── yearly_view.rs          # 12-month yearly calendar overlay modal
     ├── help_modal.rs           # Help & application info modal
@@ -89,7 +92,7 @@ Building and running Clondar Pro v2.0.0 requires **Rust (1.96.0+ recommended, MS
 ### Resolving `common_lib`
 `Cargo.toml` references the shared utility crate `common_lib` using a relative sibling path:
 ```toml
-common_lib = { path = "../common_lib", features = ["windows_desktop"] }
+common_lib = { path = "../common_lib", features = ["windows_desktop", "auto_update", "window_state", "calendar", "egui"] }
 ```
 
 Ensure `common_lib` is checked out in the sibling directory (`../common_lib`) alongside `clondar`.
@@ -104,6 +107,7 @@ cargo run
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+cargo doc --no-deps --document-private-items
 ```
 
 ### 3. Production Release Build & NSIS Installer
@@ -121,10 +125,10 @@ makensis installer\clondar.nsi
 ## 4. Technical Highlights
 
 ### ① System Tray Residency & Single Instance Guard
-[tray.rs](../../src/tray.rs) and [main.rs](../../src/main.rs) manage the Windows system tray icon (`tray-icon`), allowing users to minimize/hide the widget instead of terminating it. At boot, `common_lib::check_single_instance("com.clondar.pro.mutex", "Clondar")` blocks duplicate instances cleanly.
+[tray.rs](../../src/tray.rs) and [main.rs](../../src/main.rs) manage the Windows system tray icon (`tray-icon`), allowing users to minimize/hide the widget instead of terminating it. At boot, `common_lib::desktop::acquire_single_instance_with_retry("com.clondar.pro.mutex", ...)` blocks duplicate launches cleanly while allowing smooth handoff on self-update restarts.
 
-### ② Single-Source Holiday Rules (`holidays.json`)
-User-customized holiday settings are saved under `%LOCALAPPDATA%\com.clondar.pro\holidays.json`. Built-in defaults reside in a single canonical file, [config/holidays.json](../../config/holidays.json), shared via `include_str!` between [config.rs](../../src/config.rs) and unit tests in [holidays.rs](../../src/holidays.rs).
+### ② Shared Holiday Engine & Local Rules (`holidays.json`)
+User-customized holiday settings are saved under `%LOCALAPPDATA%\com.clondar.pro\holidays.json`. Holiday calculation and schema validation are provided by `common_lib::calendar::jp_holidays`, while built-in defaults reside in [config/holidays.json](../../config/holidays.json) and are embedded via [config.rs](../../src/config.rs).
 
 ---
 

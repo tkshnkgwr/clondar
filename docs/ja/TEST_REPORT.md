@@ -6,16 +6,16 @@
 
 ### テスト実施環境
 - **OS**: Windows 11 (64-bit)
-- **ツールチェイン**: Pure Rust (`rust-version = "1.96.0"`), `eframe 0.37.0` (`egui` + `glow`), NSIS (`makensis`)
+- **ツールチェイン**: Pure Rust (`rust-version = "1.96.0"`), `eframe 0.38.0` (`egui` + `glow`), `common_lib v0.5.1+`, NSIS (`makensis`)
 - **構成**: 単一プロセスネイティブ GUI、枠なし・影なし・背景透過、システムトレイ常駐、Named Mutex 排他制御
 
 ### 検証マトリクス ＆ 結果一覧 (v2.0.0)
 
 | テスト項目ID | テスト対象機能              | 期待される動作                                                                      | 検証結果                                                                                                             | 判定     |
 | :----------- | :-------------------------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- | :------- |
-| TS-001       | Pure Rust 祝日計算エンジン  | 固定・ハッピーマンデー・春分秋分・天皇・振替・国民の休日・特例を正確に算出する      | `cargo test` (`holidays::tests`) の全計算ケースがパス                                                                | **PASS** |
-| TS-002       | 内蔵 JSON 整合性・範囲検証  | `config/holidays.json` の読み込みおよび不正月日・週番号（範囲外）をエラー検知する   | `test_default_holidays_json_validity`・`test_validation_error_handling`・`holidays_manager::tests` がパス            | **PASS** |
-| TS-003       | `common_lib` 連携ロジック   | LCS テキスト差分計算（`compute_diff`）とキーワード出現集計が正しく動作する          | `test_holidays_diff_logic`・`test_word_count_logic` を含む全 12件の `cargo test` がエラーゼロでパス                  | **PASS** |
+| TS-001       | 共有祝日計算エンジン連携    | 固定・ハッピーマンデー・春分秋分・天皇・振替・国民の休日・年跨ぎセルを正確に算出する | `common_lib::calendar::jp_holidays`（9件）＋`clondar`（`calendar_pane::tests` 等）が全件パス                        | **PASS** |
+| TS-002       | 入力境界・画面外ガード検証  | 祝日入力の月日境界・画面外座標・`NaN` 座標を安全に防御・フォールバックする          | `test_validate_mmdd_input_boundaries`・`test_validate_saved_window_pos_safety_guard` がパス                          | **PASS** |
+| TS-003       | 自動更新・`common_lib` 連携 | タイトルバー自動更新 UI・LCS Diff・再起動 Mutex・パニックログが正常動作する         | `common_lib`（全フィーチャ 80件 + Doc 27件）および `clondar` 単体テスト全件がエラーゼロでパス                        | **PASS** |
 | TS-004       | フォーマット ＆ Clippy 解析 | Rust コーディング規約準拠および静的解析警告ゼロであること                           | `cargo fmt --check` および `cargo clippy --all-targets -- -D warnings` が終了コード 0 でパス                         | **PASS** |
 | TS-005       | RustDoc 生成確認            | 全モジュール・非公開要素を含むドキュメントビルドがエラーなく完了すること            | `cargo doc --no-deps --document-private-items` が終了コード 0 で完了                                                 | **PASS** |
 | TS-006       | 正式リリースバイナリビルド  | `winres` (`build.rs`) でアイコン・メタデータを埋め込み `Clondar.exe` を生成すること | `cargo build --release` が終了コード 0 で完了し、`target/release/Clondar.exe` (**4.89 MB**) を生成                   | **PASS** |
@@ -76,4 +76,4 @@ graph TD
 ---
 **作成日**: 2026年7月10日  
 **最終更新日**: 2026年11月16日  
-**適合バージョン**: Widget v2.0.0 (Pure Rust Native GUI with egui + glow)
+**適合バージョン**: Widget v2.1.0 (Pure Rust Native GUI with egui + glow)

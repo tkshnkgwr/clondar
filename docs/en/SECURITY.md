@@ -14,8 +14,9 @@ This document outlines the security architecture, safety tenets, supported versi
    - Starting with v2.0.0, Clondar Pro eliminates WebView2, Chromium subprocesses, and Node.js/JavaScript dependencies entirely, removing browser/IPC attack surfaces.
 2. **Rust-Enforced Memory Safety**:
    - All application layers (UI rendering, configuration parsing, system tray handling, and Japanese holiday calculations) are compiled in safe Rust, eliminating buffer overflows, null dereferences, and data races at compile time.
-3. **Local-First & Offline Operations**:
-   - Clondar Pro performs zero network communication. Preferences (`state.json`) and custom holiday configurations (`holidays.json`) stay strictly within `%LOCALAPPDATA%\com.clondar.pro\`, protected by Serde schema and date-range validation before writes.
+3. **Local-First Design & Verified Auto-Update (Zero Telemetry)**:
+   - Normal widget operations are strictly local with zero telemetry. Preferences (`state.json`), custom holiday configurations (`holidays.json`), and diagnostic logs stay within `%LOCALAPPDATA%\com.clondar.pro\`, protected by Serde schema and date-range validation before writes.
+   - Network traffic is strictly limited to HTTPS requests against GitHub Releases for auto-update checks/downloads, enforced with OS-native TLS certificate verification (`platform-verifier`) and mandatory `SHA256SUMS.txt` integrity checks.
 
 ---
 

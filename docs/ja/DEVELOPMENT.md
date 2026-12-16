@@ -8,7 +8,7 @@
 
 ## 1. アーキテクチャ概要
 
-PC が完全にオフラインの状態でも軽快に動作するデスクトップウィジェットを実現するため、v2.0.0 では **Rust + egui (`eframe 0.37.0`) + `glow` (OpenGL)** による完全オフライン・単一ネイティブバイナリ構成を採用しています。
+PC がオフラインの状態でも軽快に動作するデスクトップウィジェットを実現するため、v2.0.0 以降は **Rust + egui (`eframe 0.38.0`) + `glow` (OpenGL)** による単一ネイティブバイナリ構成を採用しています。
 
 ```mermaid
 graph TD
@@ -20,7 +20,8 @@ graph TD
     subgraph App [Clondar Pro / Pure Rust]
         MainRS["main.rs (ClondarApp / ウィンドウ枠制御)"]
         ClockRS["clock_pane.rs (デジタル / アナログ時計)"]
-        HolidaysRS["holidays.rs (祝日計算・検証)"]
+        CalRS["calendar_pane.rs (6週間カレンダー描画)"]
+        UpdaterRS["updater.rs (タイトルバー自動更新)"]
         ModalsRS["yearly_view / holidays_manager / help_modal"]
         TrayRS["tray.rs (システムトレイ制御)"]
         FontTheme["font.rs / theme.rs / icons.rs"]
@@ -32,10 +33,11 @@ graph TD
     end
 
     TrayAPI <--> TrayRS
-    TrayRS -->|"表示切替 / Pin / 座標リセット / 終了"| MainRS
+    TrayRS -->|"表示切替 / Pin / 座標リセット / 更新確認 / 終了"| MainRS
     WinRes --> MainRS
     MainRS --> ClockRS
-    MainRS --> HolidaysRS
+    MainRS --> CalRS
+    MainRS --> UpdaterRS
     MainRS --> ModalsRS
     MainRS --> FontTheme
     MainRS --> ConfigRS
@@ -47,8 +49,8 @@ graph TD
   デフォルトの `wgpu` ではなく OpenGL 単体の `glow` フィーチャを選択することで、GPU シェーダコンパイラや DX12/Vulkan ドライバ DLL の過剰なロードを防ぎ、メモリ消費を大幅に削減しています。
 * **カスタムベクター線画アイコン (`icons.rs`)**:
   OS 環境依存の絵文字フォールバックによる豆腐文字化けを防ぐため、タイトルバーやモーダル内のアイコンをすべて座標ベースの線画・ベクター描画で実装しています。
-* **外部依存ゼロ（完全オフライン）**:
-  `config/holidays.json` を `include_str!` でバイナリに内蔵しつつ、ユーザー環境ごとのカスタマイズを `%LOCALAPPDATA%\com.clondar.pro\` へ保存します。
+* **外部ランタイム依存ゼロ（ローカル完結）**:
+  `config/holidays.json` を `include_str!` でバイナリに内蔵しつつ、ユーザー環境ごとのカスタマイズを `%LOCALAPPDATA%\com.clondar.pro\` へ保存します（自動更新確認時のみ GitHub Releases へ通信）。
 
 ---
 
@@ -69,9 +71,10 @@ clondar/
 ├── scripts/
 │   └── bump-version.ps1        # 一括バージョン更新スクリプト
 └── src/
-    ├── main.rs                 # アプリ本体、ウィンドウ属性・トレイ連携・カレンダー描画
+    ├── main.rs                 # アプリ本体、ウィンドウ属性・トレイ連携・メインループ
     ├── clock_pane.rs           # デジタル / アナログ時計および下部ボタン制御
-    ├── holidays.rs             # 日本の祝日計算エンジン・JSON スキーマ検証
+    ├── calendar_pane.rs        # 6週間固定カレンダー描画・年跨ぎ祝日参照
+    ├── updater.rs              # タイトルバー自動更新アダプタ (common_lib 連携)
     ├── holidays_manager.rs     # 祝日設定マネージャー (UI 編集 / 生データ / Diff / 集計)
     ├── yearly_view.rs          # 12ヶ月年間カレンダーモーダル
     ├── help_modal.rs           # ヘルプ＆アプリ情報モーダル
@@ -91,7 +94,7 @@ clondar/
 ### 共有クレート `common_lib` の解決
 本プロジェクトは共通ライブラリ `common_lib` をローカル相対パスで参照しています（`Cargo.toml`）：
 ```toml
-common_lib = { path = "../common_lib", features = ["windows_desktop"] }
+common_lib = { path = "../common_lib", features = ["windows_desktop", "auto_update", "window_state", "calendar", "egui"] }
 ```
 
 開発時は、`clondar` フォルダと **同じ親ディレクトリ配下**（`../common_lib`）に `common_lib` リポジトリを配置してください。
@@ -102,11 +105,12 @@ common_lib = { path = "../common_lib", features = ["windows_desktop"] }
 cargo run
 ```
 
-### 2. 事前検証（チェック・テスト・静的解析）
+### 2. 事前検証（チェック・テスト・静的解析・ドキュメント）
 ```bash
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+cargo doc --no-deps --document-private-items
 ```
 
 ### 3. 本番リリースビルド & NSIS インストーラー作成
@@ -125,11 +129,11 @@ makensis installer\clondar.nsi
 
 ### ① システムトレイ常駐と二重起動防止
 [tray.rs](../../src/tray.rs) と [main.rs](../../src/main.rs) で `tray-icon` を制御し、ウィンドウを閉じてもトレイに常駐します。
-また起動時には `common_lib::check_single_instance("com.clondar.pro.mutex", "Clondar")` によって多重起動を防止します。
+また起動時には `common_lib::desktop::acquire_single_instance_with_retry("com.clondar.pro.mutex", ...)` によって多重起動を防止しつつ、自己更新再起動時の安全な引き継ぎを実現しています。
 
-### ② 外部祝日設定ファイル (`holidays.json`) と単一ソース管理
+### ② 外部祝日設定ファイル (`holidays.json`) と共有祝日エンジン
 日本の祝日ルールは `%LOCALAPPDATA%\com.clondar.pro\holidays.json` に保存されます。
-既定設定は [config/holidays.json](../../config/holidays.json) 1箇所で管理されており、[config.rs](../../src/config.rs) と [holidays.rs](../../src/holidays.rs) のテスト双方から `include_str!` で共有しています。
+祝日算出・検証ロジックは共有クレート `common_lib::calendar::jp_holidays` に集約されており、既定設定は [config/holidays.json](../../config/holidays.json) から [config.rs](../../src/config.rs) 経由で内蔵・復元されます。
 
 ---
 

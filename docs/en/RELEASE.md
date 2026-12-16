@@ -76,15 +76,18 @@ Pushing a `v*` tag triggers `.github/workflows/release.yml`.
 1. **Checkout & Rust Toolchain**: Checks out `clondar` and `common_lib` side-by-side and configures Rust (`x86_64-pc-windows-msvc`).
 2. **Release Compilation (`cargo build --release`)**: Compiles `Clondar.exe` with size optimization, LTO, symbol stripping, and `build.rs` icon/version embedding.
 3. **NSIS Packaging**: Runs `makensis installer/clondar.nsi` (installing NSIS via Chocolatey if not already present) to build `installer/Clondar_Pro_<version>_x64-setup.exe`.
-4. **Release Publication**: Uses `softprops/action-gh-release` to publish the release (`draft: false`) and attach the deliverables.
+4. **Portable ZIP & SHA-256 Checksum Packaging**: Archives `target/release/Clondar.exe` into `dist/Clondar-<tag>-windows-x86_64.zip` and generates `dist/SHA256SUMS.txt` for verified in-app auto-updates.
+5. **Release Publication**: Uses `softprops/action-gh-release` to publish the release (`draft: false`) and attach the deliverables.
 
 ### 4.2 Released Assets
 - `clondar/installer/Clondar_Pro_<version>_x64-setup.exe` (Bilingual JA/EN NSIS Installer)
 - `clondar/target/release/Clondar.exe` (Standalone portable binary)
+- `clondar/dist/Clondar-<tag>-windows-x86_64.zip` (Portable ZIP for in-app auto-updater)
+- `clondar/dist/SHA256SUMS.txt` (SHA-256 verification checksum file)
 
 ---
 
 ## 5. Verifying Releases
 
 1. Open "**Releases**" in the GitHub repository.
-2. Confirm the release for the target tag exists with both the NSIS installer and `Clondar.exe` attached.
+2. Confirm the release for the target tag exists with the NSIS installer, `Clondar.exe`, portable ZIP, and `SHA256SUMS.txt` attached.

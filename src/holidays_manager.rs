@@ -5,9 +5,9 @@
 //! 厳格なスキーマ検証（`holidays::validate_and_parse_config`）を提供します。
 
 use crate::config::{self, DEFAULT_HOLIDAYS_JSON};
-use crate::holidays::{self, HolidayConfig};
 use crate::icons;
 use crate::theme::{show_modal_overlay, Palette};
+use common_lib::calendar::jp_holidays::{self as holidays, HolidayConfig};
 use eframe::egui;
 
 const KEYWORDS: [&str; 4] = ["の日", "天皇誕生日", "振替休日", "国民の休日"];

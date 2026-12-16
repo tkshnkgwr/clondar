@@ -6,16 +6,16 @@
 
 ### Testing Environment
 - **OS**: Windows 11 (64-bit)
-- **Toolchain**: Pure Rust (`rust-version = "1.96.0"`), `eframe 0.37.0` (`egui` + `glow`), NSIS (`makensis`)
+- **Toolchain**: Pure Rust (`rust-version = "1.96.0"`), `eframe 0.38.0` (`egui` + `glow`), `common_lib v0.5.1+`, NSIS (`makensis`)
 - **Configuration**: Single-process native GUI, borderless, shadowless, transparent background, system tray residency, Named Mutex lock
 
 ### Verification Matrix & Results (v2.0.0)
 
 | Test ID | Verification Target             | Expected Behavior                                                                            | Verification Result                                                                                                                 | Status   |
 | :------ | :------------------------------ | :------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :------- |
-| TS-001  | Pure Rust Holiday Engine        | Accurately computes fixed, Happy Monday, equinox, imperial, substitute, and special holidays | All calculation unit tests in `holidays::tests` pass cleanly                                                                        | **PASS** |
-| TS-002  | Default Config & Schema Bounds  | Embedded `config/holidays.json` parses cleanly; out-of-range dates/weeks are rejected        | `test_default_holidays_json_validity`, `test_validation_error_handling`, and `holidays_manager::tests` pass                         | **PASS** |
-| TS-003  | `common_lib` Integration        | LCS text diff (`compute_diff`) and keyword occurrence counts work accurately                 | All 12 `cargo test` cases (including `test_holidays_diff_logic` and `test_word_count_logic`) pass 100%                              | **PASS** |
+| TS-001  | Shared Holiday Engine & Grid    | Accurately computes Japanese holidays including cross-year calendar cells                    | `common_lib::calendar::jp_holidays` (9 tests) and `clondar` (`calendar_pane::tests`, etc.) pass cleanly                             | **PASS** |
+| TS-002  | Input Bounds & Window Guard     | Rejects out-of-range dates and safely falls back off-screen / `NaN` window coordinates       | `test_validate_mmdd_input_boundaries` and `test_validate_saved_window_pos_safety_guard` pass                                        | **PASS** |
+| TS-003  | Auto-Update & `common_lib`      | Titlebar auto-update UI, LCS diff, retry Mutex, and panic logs work accurately               | `common_lib --all-features` (80 unit + 27 doc tests) and all `clondar` unit tests pass 100%                                         | **PASS** |
 | TS-004  | Formatting & Clippy Static Lint | Strict Rustfmt compliance and zero Clippy warnings                                           | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` exit with code 0                                                | **PASS** |
 | TS-005  | Rustdoc Build Verification      | Full documentation compiles cleanly including private items                                  | `cargo doc --no-deps --document-private-items` succeeds with exit code 0                                                            | **PASS** |
 | TS-006  | Release Executable Build        | Compiles `Clondar.exe` with embedded Windows icon & metadata via `winres`                    | `cargo build --release` completes cleanly, producing `target/release/Clondar.exe` (**4.89 MB**)                                     | **PASS** |
@@ -76,4 +76,4 @@ graph TD
 ---
 **Created**: July 10, 2026  
 **Last Updated**: November 16, 2026  
-**Target Version**: Widget v2.0.0 (Pure Rust Native GUI with egui + glow)
+**Target Version**: Widget v2.1.0 (Pure Rust Native GUI with egui + glow)

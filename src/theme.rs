@@ -8,25 +8,42 @@ use eframe::egui;
 /// テーマに応じた統一カラーパレット。
 #[derive(Clone, Copy)]
 pub struct Palette {
+    /// メインウィンドウ背景色
     pub window_bg: egui::Color32,
+    /// ヘッダーバー背景色
     pub header_bg: egui::Color32,
+    /// カード領域背景色
     pub card_bg: egui::Color32,
+    /// モーダル背景色
     pub modal_bg: egui::Color32,
+    /// サブサーフェス背景色
     pub sub_surface: egui::Color32,
+    /// 枠線・区切り線色
     pub border: egui::Color32,
+    /// 主要テキスト色
     pub text_primary: egui::Color32,
+    /// 補助テキスト色
     pub text_secondary: egui::Color32,
+    /// 控えめなラベル・キャプション色
     pub text_muted: egui::Color32,
+    /// ピル型ボタン背景色
     pub pill_bg: egui::Color32,
+    /// アクティブ状態ピル背景色
     pub pill_active_bg: egui::Color32,
+    /// アクセントカラー
     pub accent: egui::Color32,
+    /// 日曜・祝日文字色
     pub sunday_holiday: egui::Color32,
+    /// 土曜文字色
     pub saturday: egui::Color32,
+    /// ホバー時のセル背景色
     pub hover_cell: egui::Color32,
+    /// 危険操作（閉じる等）ホバー背景色
     pub danger_hover: egui::Color32,
 }
 
 impl Palette {
+    /// ダークモードおよび透過設定に応じたカラーパレットを生成します。
     pub fn resolve(is_dark: bool, is_transparent: bool) -> Self {
         if is_dark {
             Self {

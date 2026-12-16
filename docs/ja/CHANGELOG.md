@@ -2,6 +2,29 @@
 
 [English Version](../en/CHANGELOG.md) | **日本語版**
 
+## [2.1.0] - 2026-12-16
+### Added
+- **タイトルバー自動更新機能（`updater.rs` + `common_lib::auto_update::egui_ui`）**:
+  - GitHub Releases の最新バージョンをバックグラウンド照会し、新版検知時にタイトルバーへ「最新バージョンがあります」ボタンを表示。クリックで SHA-256 検証付きダウンロード＆実行中バイナリの安全置換（`.old` 脱皮スワップ）を実施し、「再起動」ボタンから即時最新版へ切り替え可能。
+  - トレイ右クリックメニューに「更新を確認」を追加し、`.github/workflows/release.yml` にてポータブル ZIP（`Clondar-<tag>-windows-x86_64.zip`）および `SHA256SUMS.txt` を自動生成・添付するよう拡張。
+- **パニックログ自動保存 ＆ マルチモニター画面外ロスト防止ガード**:
+  - `common_lib::diagnostics::panic_log` によりクラッシュ・起動失敗ログを `%LOCALAPPDATA%\com.clondar.pro\logs\` へ自動保存・ローテーション。
+  - `common_lib::desktop::window_state` により外部モニター切断等で画面外になった保存座標を自動検出し、中央配置へ安全にフォールバック。
+- **品質・運用基盤強化**:
+  - `.gitattributes` を新設して改行コードを LF 統一、`.github/workflows/ci.yml` へ `cargo doc --no-deps --document-private-items` 検証を追加、`installer/clondar.nsi` のアンインストール処理へ `Clondar.exe.old` 削除を追加。
+
+### Changed
+- **`eframe` / `egui` を `0.37.0` から `0.38.0` へアップデート**（`glow` + `default_fonts` 構成、および取り下げ済み依存パッケージの最新パッチ化）。
+- **共有クレート `common_lib v0.5.1+` への共通機能切り出し ＆ モジュール整理**:
+  - 日本の祝日算出エンジン（旧 `src/holidays.rs`）を `common_lib::calendar::jp_holidays` へ移管し重複コードを削除。
+  - 再起動リトライ付き二重起動防止ロック（`common_lib::desktop::acquire_single_instance_with_retry`）および `egui` 自動更新 UI（`common_lib::auto_update::egui_ui`）へ統合。
+  - `src/main.rs` からカレンダーペイン描画およびグリッド構築を `src/calendar_pane.rs` へ分離（1,000 行未満へスリム化）。
+
+### Fixed
+- 12月表示時の翌年1月1日（元日）など、年跨ぎセルの祝日が描画されない不具合を修正。
+- トレイアイコン初期化失敗時にウィンドウを閉じると復帰不能になる問題を修正（安全終了へフォールバック）。
+- カレンダー年移動の上下限ガード（`1900..=9999`）および `font.rs` の `impact` フォントファミリ欠落防止フォールバックを追加。
+
 ## [2.0.0] - 2026-11-16
 ### Changed (Breaking / Architecture Overhaul)
 - **Pure Rust ネイティブ GUI 化（脱 WebView2 / 脱 React・Node.js）**:

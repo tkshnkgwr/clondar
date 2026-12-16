@@ -11,12 +11,12 @@
 v2.0.0 ではロジック・GUI ともに Rust 単一プロジェクトへ統合されたため、すべてのテストおよび静的解析をルート直下の `cargo` コマンドで一貫して検証します。
 
 主なテスト検証対象は以下の通りです：
-- **祝日計算アルゴリズム (`src/holidays.rs`)**:
-  - 固定祝日、ハッピーマンデー（新旧制度）、春分の日・秋分の日、天皇誕生日、振替休日・国民の休日・年別特例定義の正確な計算を単体テストで検証します。
-- **デフォルト設定整合性・スキーマ検証 (`src/holidays.rs`)**:
-  - `config/holidays.json`（`include_str!` 読み込み）が欠損や構文エラーなく読み込めること（`test_default_holidays_json_validity`）、および Serde による不正な月・日・週（範囲外・書式違反）の拒否（`test_validation_error_handling`）を検証します。
-- **共有クレート `common_lib` 連携 (`test_holidays_diff_logic`, `test_word_count_logic`)**:
-  - 祝日設定の変更差分（LCS Diff）計算と、キーワード集計ロジックの正常動作を検証します。
+- **カレンダーグリッド・年跨ぎ祝日・境界値 (`src/calendar_pane.rs`)**:
+  - 6週間 (42日間) グリッド生成、12月表示時の翌年元日（年跨ぎセル）の祝日取得、および年クランプ (`1900..=9999`) を検証します。
+- **祝日入力検証・ウィンドウ安全ガード (`src/holidays_manager.rs`, `src/main.rs`)**:
+  - 祝日登録フォームの月日境界検証（`test_validate_mmdd_input_boundaries`）、保存済み座標の画面外フォールバック・`NaN` 防御（`test_validate_saved_window_pos_safety_guard`）、および共有祝日エンジン疎通（`test_shared_holidays_engine_works`）を検証します。
+- **共有クレート `common_lib` 連携テスト**:
+  - 日本の祝日計算エンジン（`calendar::jp_holidays`）・自動更新 UI（`auto_update::egui_ui`）・パニックログ・画面外ガード・LCS Diff・再起動リトライ Mutex は `common_lib` 側の全フィーチャテスト（`cargo test --all-features`）で網羅検証します。
 - **ビルド・インストーラーパッケージ検証**:
   - `winres` (`build.rs`) を含むリリースビルド `cargo build --release` と、NSIS スクリプト `installer/clondar.nsi` のコンパイル成功を確認します。
 

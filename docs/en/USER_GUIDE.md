@@ -80,5 +80,6 @@ Click "**祝日設定**" (Holidays Config) in the top-right calendar header to o
 
 - **Show / Hide**: Toggles widget visibility.
 - **Toggle Always on Top**: Toggles pinned state in sync with the title bar button.
-- **Reset Position**: Recenters the widget on the screen if moved off-display after monitor changes.
+- **Reset Position**: Recenters the widget on the screen if moved off-display after monitor changes (also protected automatically at startup).
+- **Check for Updates**: Checks GitHub Releases manually. When a newer version is found, a title bar badge appears—click it to download and install automatically, then click **Restart** to launch the new version.
 - **Exit**: Saves settings and terminates Clondar Pro cleanly.

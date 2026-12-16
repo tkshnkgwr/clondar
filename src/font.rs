@@ -53,20 +53,29 @@ pub fn setup_fonts(ctx: &egui::Context) {
 
     // デジタル時計用の太字フォント（Impact）を登録（存在しない場合は標準フォントへフォールバック）
     let impact_path = format!("{windir}\\Fonts\\impact.ttf");
+    let has_jp = fonts.font_data.contains_key("japanese_font");
     if let Ok(font_data) = std::fs::read(&impact_path) {
         fonts.font_data.insert(
             "impact_font".to_owned(),
             egui::FontData::from_owned(font_data).into(),
         );
-        fonts.families.insert(
-            egui::FontFamily::Name("impact".into()),
-            vec!["impact_font".to_owned(), "japanese_font".to_owned()],
-        );
-    } else if fonts.font_data.contains_key("japanese_font") {
+        let mut family = vec!["impact_font".to_owned()];
+        if has_jp {
+            family.push("japanese_font".to_owned());
+        }
+        fonts
+            .families
+            .insert(egui::FontFamily::Name("impact".into()), family);
+    } else if has_jp {
         fonts.families.insert(
             egui::FontFamily::Name("impact".into()),
             vec!["japanese_font".to_owned()],
         );
+    } else if let Some(default_prop) = fonts.families.get(&egui::FontFamily::Proportional).cloned()
+    {
+        fonts
+            .families
+            .insert(egui::FontFamily::Name("impact".into()), default_prop);
     }
 
     ctx.set_fonts(fonts);

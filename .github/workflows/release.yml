@@ -67,12 +67,24 @@ jobs:
           & $makensis "installer/clondar.nsi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Package portable ZIP & SHA256SUMS
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zipName = "Clondar-$tag-windows-x86_64.zip"
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Compress-Archive -Path "target/release/Clondar.exe" -DestinationPath "dist/$zipName" -Force
+          $hash = (Get-FileHash -Path "dist/$zipName" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Out-File -FilePath "dist/SHA256SUMS.txt" -Encoding ascii -NoNewline
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           files: |
             clondar/installer/*.exe
             clondar/target/release/Clondar.exe
+            clondar/dist/*.zip
+            clondar/dist/SHA256SUMS.txt
           tag_name: ${{ github.ref_name }}
           name: 'Clondar Pro ${{ github.ref_name }}'
           body: 'Please refer to `docs/en/CHANGELOG.md` (or `docs/ja/CHANGELOG.md`) for details of this release.'

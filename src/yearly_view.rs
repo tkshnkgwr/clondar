@@ -3,14 +3,13 @@
 //! 指定された西暦年の 12ヶ月分（1月〜12月）を一覧表示し、前年・翌年・「今年」へ
 //! 素早く切り替えられる全画面モーダルビューを提供します。
 
-use crate::holidays::{self, HolidayConfig};
+use crate::calendar_pane::{clamp_year, MAX_SUPPORTED_YEAR, MIN_SUPPORTED_YEAR, WEEKDAYS};
 use crate::icons;
 use crate::theme::{show_modal_overlay, Palette};
 use chrono::{Datelike, Local, NaiveDate};
+use common_lib::calendar::jp_holidays::{self as holidays, HolidayConfig};
 use eframe::egui;
 use std::collections::HashMap;
-
-const WEEKDAYS: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
 
 struct MonthDayCell {
     day: u32,
@@ -27,44 +26,51 @@ struct MonthBlock {
 
 /// 年間カレンダーモーダルの状態管理。
 pub struct YearlyViewState {
+    /// 表示中の西暦年
     pub year: i32,
     cached_year: i32,
     months: Vec<MonthBlock>,
 }
 
 impl YearlyViewState {
+    /// 指定された初期年で年間カレンダー状態を構築します。
     pub fn new(initial_year: i32) -> Self {
-        let months = build_year_blocks(initial_year);
+        let safe_year = clamp_year(initial_year);
+        let months = build_year_blocks(safe_year);
         Self {
-            year: initial_year,
-            cached_year: initial_year,
+            year: safe_year,
+            cached_year: safe_year,
             months,
         }
     }
 
+    /// 表示対象年を切り替えます（サポート範囲へ自動クランプ）。
     pub fn set_year(&mut self, next_year: i32) {
-        self.year = next_year;
-        if self.cached_year != next_year {
-            self.months = build_year_blocks(next_year);
-            self.cached_year = next_year;
+        let safe_year = clamp_year(next_year);
+        self.year = safe_year;
+        if self.cached_year != safe_year {
+            self.months = build_year_blocks(safe_year);
+            self.cached_year = safe_year;
         }
     }
 }
 
 fn build_year_blocks(year: i32) -> Vec<MonthBlock> {
+    let safe_year = clamp_year(year);
     (1..=12)
         .map(|month| {
-            let first = NaiveDate::from_ymd_opt(year, month, 1).expect("有効な月初日");
+            let first = NaiveDate::from_ymd_opt(safe_year, month, 1)
+                .unwrap_or_else(|| NaiveDate::from_ymd_opt(2026, 1, 1).unwrap_or(NaiveDate::MIN));
             let start_offset = first.weekday().num_days_from_sunday() as usize;
-            let days_count = holidays::days_in_month(year.max(1) as u32, month);
+            let days_count = holidays::days_in_month(safe_year as u32, month);
             let mut days = Vec::with_capacity(days_count as usize);
 
             for day in 1..=days_count {
-                let d = NaiveDate::from_ymd_opt(year, month, day).expect("有効な日付");
+                let d = NaiveDate::from_ymd_opt(safe_year, month, day).unwrap_or(first);
                 let w = d.weekday().num_days_from_sunday();
                 days.push(MonthDayCell {
                     day,
-                    date_str: format!("{:04}-{:02}-{:02}", year, month, day),
+                    date_str: format!("{:04}-{:02}-{:02}", safe_year, month, day),
                     is_sun: w == 0,
                     is_sat: w == 6,
                 });
@@ -88,11 +94,15 @@ pub fn render_yearly_view(
     pal: &Palette,
 ) -> bool {
     let mut should_close = false;
-    let target_year = state.year.max(1948) as u32;
-    let holidays_map = holidays_cache
-        .entry(target_year)
-        .or_insert_with(|| holidays::calculate_holidays(target_year, holiday_config))
-        .clone();
+    let holidays_map = if state.year >= 1948 {
+        let target_year = state.year as u32;
+        holidays_cache
+            .entry(target_year)
+            .or_insert_with(|| holidays::calculate_holidays(target_year, holiday_config))
+            .clone()
+    } else {
+        HashMap::new()
+    };
 
     let today = Local::now();
     let today_str = format!(
@@ -141,7 +151,7 @@ pub fn render_yearly_view(
                                                 )
                                             },
                                         );
-                                        if prev.clicked() {
+                                        if prev.clicked() && state.year > MIN_SUPPORTED_YEAR {
                                             state.set_year(state.year - 1);
                                         }
 
@@ -174,7 +184,7 @@ pub fn render_yearly_view(
                                                 )
                                             },
                                         );
-                                        if next.clicked() {
+                                        if next.clicked() && state.year < MAX_SUPPORTED_YEAR {
                                             state.set_year(state.year + 1);
                                         }
                                     });

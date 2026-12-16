@@ -12,14 +12,21 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 const MENU_ID_TOGGLE: &str = "toggle";
 const MENU_ID_ALWAYS_ON_TOP: &str = "always_on_top";
 const MENU_ID_RESET_POS: &str = "reset_pos";
+const MENU_ID_CHECK_UPDATE: &str = "check_update";
 const MENU_ID_QUIT: &str = "quit";
 
 /// トレイ操作から UI ループへ渡すコマンド。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayCommand {
+    /// ウィンドウの表示・非表示を切り替え
     ToggleVisibility,
+    /// 最前面固定（ピン留め）を切り替え
     ToggleAlwaysOnTop,
+    /// ウィンドウ位置を画面中央へリセット
     ResetPosition,
+    /// GitHub Releases の最新バージョンを手動確認
+    CheckForUpdates,
+    /// アプリケーションを終了
     Quit,
 }
 
@@ -58,7 +65,7 @@ fn build_clock_tray_icon() -> Result<Icon, String> {
         }
     }
 
-    // 針（10時10分風の白線）を簡易描画
+    // 針（12時・3時方向の時計針）を簡易描画
     let mut set_px = |px: usize, py: usize, r: u8, g: u8, b: u8| {
         if px < SIZE && py < SIZE {
             let idx = (py * SIZE + px) * 4;
@@ -141,11 +148,19 @@ impl TrayService {
         let always_on_top =
             MenuItem::with_id(MENU_ID_ALWAYS_ON_TOP, "最前面表示の切替", true, None);
         let reset_pos = MenuItem::with_id(MENU_ID_RESET_POS, "位置をリセット", true, None);
+        let check_update = MenuItem::with_id(MENU_ID_CHECK_UPDATE, "更新を確認", true, None);
         let separator = PredefinedMenuItem::separator();
         let quit = MenuItem::with_id(MENU_ID_QUIT, "終了", true, None);
 
-        menu.append_items(&[&toggle, &always_on_top, &reset_pos, &separator, &quit])
-            .map_err(|e| format!("メニュー追加失敗: {e}"))?;
+        menu.append_items(&[
+            &toggle,
+            &always_on_top,
+            &reset_pos,
+            &check_update,
+            &separator,
+            &quit,
+        ])
+        .map_err(|e| format!("メニュー追加失敗: {e}"))?;
 
         let tray_icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
@@ -167,6 +182,7 @@ impl TrayService {
                     MENU_ID_TOGGLE => return Some(TrayCommand::ToggleVisibility),
                     MENU_ID_ALWAYS_ON_TOP => return Some(TrayCommand::ToggleAlwaysOnTop),
                     MENU_ID_RESET_POS => return Some(TrayCommand::ResetPosition),
+                    MENU_ID_CHECK_UPDATE => return Some(TrayCommand::CheckForUpdates),
                     MENU_ID_QUIT => return Some(TrayCommand::Quit),
                     _ => {}
                 }
